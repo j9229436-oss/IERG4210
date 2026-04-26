@@ -89,6 +89,38 @@ db.serialize(() => {
     else console.log('Products table ready');
   });
 
+  // Create orders table
+  db.run(`CREATE TABLE IF NOT EXISTS orders (
+    order_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    userid INTEGER,
+    order_digest TEXT NOT NULL,
+    order_status TEXT DEFAULT 'pending',
+    currency TEXT DEFAULT 'usd',
+    total_price REAL NOT NULL,
+    stripe_session_id TEXT,
+    stripe_payment_intent_id TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    completed_at DATETIME,
+    FOREIGN KEY(userid) REFERENCES users(userid)
+  )`, (err) => {
+    if (err) console.error('Error creating orders table:', err);
+    else console.log('Orders table ready');
+  });
+
+  // Create order_items table
+  db.run(`CREATE TABLE IF NOT EXISTS order_items (
+    item_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL,
+    pid INTEGER NOT NULL,
+    quantity INTEGER NOT NULL,
+    price_at_purchase REAL NOT NULL,
+    FOREIGN KEY(order_id) REFERENCES orders(order_id),
+    FOREIGN KEY(pid) REFERENCES products(pid)
+  )`, (err) => {
+    if (err) console.error('Error creating order_items table:', err);
+    else console.log('Order_items table ready');
+  });
+
   // Insert sample data
   db.get(`SELECT COUNT(*) as count FROM categories`, (err, row) => {
     if (err) {

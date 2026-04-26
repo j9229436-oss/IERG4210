@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Checkout</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="https://js.stripe.com/v3/"></script>
+  <style>
+    .checkout-form {
+      max-width: 600px;
+      margin: 20px auto;
+      padding: 20px;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+    }
+    .form-group {
+      margin-bottom: 15px;
+    }
+  </style>
+</head>
+<body>
+  <header class="top-bar">
+    <h1>My Shopping Site</h1>
+    <nav>
+      <ul class="breadcrumb">
+        <li><a href="index.html">Home</a></li>
+        <li>Checkout</li>
+      </ul>
+    </nav>
+  </header>
+
+  <main>
+    <section class="checkout">
+      <h2>Checkout</h2>
+      <div id="checkout-items">
+        <!-- Cart items will be loaded here -->
+      </div>
+      <div class="total" style="margin-top: 20px;">Total: $0.00</div>
+      
+      <form id="checkout-form" class="checkout-form">
+        <div class="form-group">
+          <button type="submit" id="checkout-button" style="width: 100%; padding: 12px; background: #0077cc; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold;">Pay</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <script src="js/cart.js"></script>
+  <script src="js/script.js"></script>
+  <script src="js/auth.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      if (shoppingCart) {
+        displayCheckoutItems();
+      }
+
+      const checkoutForm = document.getElementById('checkout-form');
+      const checkoutButton = document.getElementById('checkout-button');
+
+      checkoutForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        checkoutButton.disabled = true;
+        checkoutButton.textContent = 'Processing...';
+
+        try {
+          // Prepare cart data with only pid and qty
+          const cartItems = shoppingCart.getItems().map(item => ({
+            pid: item.pid,
+            qty: item.qty
+          }));
+
+          // Send to server for order creation
+          const response = await fetch('/api/checkout', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              items: cartItems,
+              returnUrl: window.location.origin,
+            }),
+          });
+
+          if (!response.ok) {
+            const error = await response.json();
+            alert('Checkout error: ' + (error.error || 'Unknown error'));
+            checkoutButton.disabled = false;
+            checkoutButton.textContent = 'Pay';
+            return;
+          }
+
+          const data = await response.json();
+          if (data.url) {
+            shoppingCart.clear();
+            window.location.href = data.url;
+          } else {
+            alert('Payment failed: ' + (data.error || 'Unknown error'));
+            checkoutButton.disabled = false;
+            checkoutButton.textContent = 'Pay';
+          }
+        } catch (err) {
+          alert('Error: ' + err.message);
+          checkoutButton.disabled = false;
+          checkoutButton.textContent = 'Pay';
+        }
+      });
+    });
+
+    function displayCheckoutItems() {
+      const items = shoppingCart.getItems();
+      const container = document.getElementById('checkout-items');
+      const totalDiv = document.querySelector('.total');
+
+      container.innerHTML = '';
+      let total = 0;
+
+      if (items.length === 0) {
+        container.innerHTML = '<p>Your cart is empty.</p>';
+        totalDiv.textContent = 'Total: $0.00';
+        return;
+      }
+
+      items.forEach(item => {
+        const div = document.createElement('div');
+        div.className = 'checkout-item';
+        div.innerHTML = `
+          <img src="${item.image_url}" alt="${item.name}" style="width:50px;" />
+          <span>${item.name} x ${item.qty}</span>
+          <span>$${(item.price * item.qty).toFixed(2)}</span>
+        `;
+        container.appendChild(div);
+        total += item.price * item.qty;
+      });
+
+      totalDiv.textContent = `Total: $${total.toFixed(2)}`;
+    }
+  </script>
+</body>
+</html></content>
+<parameter name="filePath">/workspaces/IERG4210_1/public/payment.html

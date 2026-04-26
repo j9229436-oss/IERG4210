@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Payment Success</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="top-bar">
+    <h1>My Shopping Site</h1>
+    <nav>
+      <ul class="breadcrumb">
+        <li><a href="index.html">Home</a></li>
+        <li>Payment Success</li>
+      </ul>
+    </nav>
+  </header>
+
+  <main>
+    <section>
+      <h2>Payment Successful!</h2>
+      <p>Thank you for your purchase. Your order has been processed.</p>
+      <a href="index.html">Return to Home</a>
+    </section>
+  </main>
+
+  <script src="js/cart.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      if (shoppingCart) {
+        shoppingCart.clear();
+      }
+    });
+  </script>
+</body>
+</html>

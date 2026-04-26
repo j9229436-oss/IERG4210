@@ -70,19 +70,23 @@ function displayProduct(product) {
     swiperWrapper.appendChild(slide);
   }
   
-  // Initialize Swiper
-  const swiper = new Swiper('.product-swiper', {
-    direction: 'horizontal',
-    loop: true,
-    pagination: {
-      el: '.swiper-pagination',
-      clickable: true
-    },
-    navigation: {
-      nextEl: '.swiper-button-next',
-      prevEl: '.swiper-button-prev'
-    }
-  });
+  // Initialize Swiper if available
+  if (typeof Swiper !== 'undefined') {
+    const swiper = new Swiper('.product-swiper', {
+      direction: 'horizontal',
+      loop: true,
+      pagination: {
+        el: '.swiper-pagination',
+        clickable: true
+      },
+      navigation: {
+        nextEl: '.swiper-button-next',
+        prevEl: '.swiper-button-prev'
+      }
+    });
+  } else {
+    console.warn('Swiper not loaded, image slider disabled');
+  }
   
   // Update Add to Cart button
   const addBtn = document.querySelector('.add-to-cart-btn');

@@ -170,7 +170,7 @@ class ShoppingCartUI {
     this.cartContainer = document.querySelector('.shopping-list');
     this.cartToggleBtn = document.getElementById('cart-toggle-btn');
     this.cartList = this.cartContainer?.querySelector('ul');
-    this.checkoutBtn = this.cartContainer?.querySelector('button');
+    this.checkoutBtn = this.cartContainer?.querySelector('.checkout-btn');
     this.init();
   }
 
@@ -179,15 +179,12 @@ class ShoppingCartUI {
     if (this.cartToggleBtn && this.cartContainer) {
       console.log('[CartUI] 初始化: 找到 cartToggleBtn 和 cartContainer');
       this.cartToggleBtn.style.display = 'block';
-      // 強制初始化購物車 display 狀態
       this.cartContainer.style.display = 'none';
       this.cartToggleBtn.textContent = 'Show Cart';
-      // 強化 debug 樣式，確保可點擊
       this.cartToggleBtn.style.zIndex = '9999';
       this.cartToggleBtn.style.position = 'fixed';
       this.cartToggleBtn.style.pointerEvents = 'auto';
       this.cartToggleBtn.style.border = '2px solid red'; // debug
-      // 綁定關閉按鈕
       const closeBtn = document.getElementById('cart-close-btn');
       if (closeBtn) {
         closeBtn.addEventListener('click', (e) => {
@@ -198,8 +195,15 @@ class ShoppingCartUI {
       }
       this.setupToggle();
       this.render();
+
+      // Add checkout handler
+      if (this.checkoutBtn) {
+        this.checkoutBtn.addEventListener('click', () => {
+          window.location.href = 'payment.html';
+        });
+      }
     } else {
-      console.warn('[CartUI] 缺少 cartToggleBtn 或 cartContainer', this.cartToggleBtn, this.cartContainer);
+      console.warn('[CartUI] missing cartToggleBtn or cartContainer', this.cartToggleBtn, this.cartContainer);
     }
   }
 
@@ -211,15 +215,15 @@ class ShoppingCartUI {
     this.cartToggleBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       const isVisible = this.cartContainer.style.display === 'block';
-      console.log('[CartUI] Toggle 按下, isVisible:', isVisible);
+      console.log('[CartUI] Toggle pressed, isVisible:', isVisible);
       if (isVisible) {
         this.cartContainer.style.display = 'none';
         this.cartToggleBtn.textContent = 'Show Cart';
-        console.log('[CartUI] 購物車已關閉');
+        console.log('[CartUI] shopping cart closed');
       } else {
         this.cartContainer.style.display = 'block';
         this.cartToggleBtn.textContent = 'Hide Cart';
-        console.log('[CartUI] 購物車已開啟');
+        console.log('[CartUI] shopping cart opened');
       }
     });
 

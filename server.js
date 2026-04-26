@@ -3,10 +3,12 @@ const multer = require('multer');
 const sharp = require('sharp');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const cookieParser = require('cookie-parser');
 const helmet = require('helmet');
 const bcrypt = require('bcryptjs');
 const { v4: uuidv4 } = require('uuid');
+const stripe = require('stripe')('sk_test_51THGX6Cx3fgpTcnQvktIBx6phvvrUEQ13vvHgQfbLLDSpPJFf1tcBEo3AUIvbchLn1krvFUNEJKuFE9Pkx6rtom500XfhsAM46'); // Test secret key
 const db = require('./db');
 const { body, validationResult, query } = require('express-validator');
 
@@ -22,11 +24,11 @@ app.use(helmet());
 app.use(helmet.contentSecurityPolicy({
   directives: {
     defaultSrc: ["'self'"],
-    scriptSrc: ["'self'", "'unsafe-inline'"],
-    styleSrc: ["'self'", "'unsafe-inline'"],
+    scriptSrc: ["'self'", "'unsafe-inline'", 'https://js.stripe.com'],
+    styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
     imgSrc: ["'self'", 'data:', 'https:'],
-    connectSrc: ["'self'"],
-    fontSrc: ["'self'"],
+    connectSrc: ["'self'", 'https://api.stripe.com'],
+    fontSrc: ["'self'", 'https://fonts.gstatic.com'],
     objectSrc: ["'none'"],
     mediaSrc: ["'self'"],
     frameSrc: ["'none'"],
@@ -803,6 +805,301 @@ app.delete('/api/products/:pid',
     });
   }
 );
+
+// Create order and checkout session with order digest
+app.post('/api/checkout',
+  requireAuth,
+  async (req, res) => {
+    const { items, returnUrl } = req.body;
+    const userid = req.user.userid;
+
+    if (!items || items.length === 0) {
+      return res.status(400).json({ error: 'No items in cart' });
+    }
+
+    try {
+      // Verify all products exist and get current prices
+      const verifiedItems = [];
+      let totalPrice = 0;
+
+      for (const item of items) {
+        const product = await new Promise((resolve, reject) => {
+          db.get('SELECT * FROM products WHERE pid = ?', [item.pid], (err, row) => {
+            if (err) reject(err);
+            else resolve(row);
+          });
+        });
+
+        if (!product) {
+          return res.status(400).json({ error: `Product ${item.pid} not found` });
+        }
+
+        if (item.qty <= 0) {
+          return res.status(400).json({ error: `Invalid quantity for product ${item.pid}` });
+        }
+
+        verifiedItems.push({
+          pid: product.pid,
+          qty: item.qty,
+          price: product.price
+        });
+
+        totalPrice += product.price * item.qty;
+      }
+
+      // Generate order digest
+      const currency = 'usd';
+      const merchantEmail = 'merchant@example.com';
+      const salt = crypto.randomBytes(16).toString('hex');
+
+      let digestString = `${currency}|${merchantEmail}|${salt}`;
+      verifiedItems.forEach(item => {
+        digestString += `|${item.pid}:${item.qty}:${item.price}`;
+      });
+      digestString += `|${totalPrice.toFixed(2)}`;
+
+      const orderDigest = crypto.createHash('sha256').update(digestString).digest('hex');
+
+      // Store order in database
+      const orderId = await new Promise((resolve, reject) => {
+        db.run(
+          'INSERT INTO orders (userid, order_digest, order_status, currency, total_price) VALUES (?, ?, ?, ?, ?)',
+          [userid, orderDigest, 'pending', currency, totalPrice],
+          function(err) {
+            if (err) reject(err);
+            else resolve(this.lastID);
+          }
+        );
+      });
+
+      // Store order items
+      for (const item of verifiedItems) {
+        await new Promise((resolve, reject) => {
+          db.run(
+            'INSERT INTO order_items (order_id, pid, quantity, price_at_purchase) VALUES (?, ?, ?, ?)',
+            [orderId, item.pid, item.qty, item.price],
+            (err) => {
+              if (err) reject(err);
+              else resolve();
+            }
+          );
+        });
+      }
+
+      // Create Stripe session
+      const lineItems = verifiedItems.map(item => ({
+        price_data: {
+          currency: 'usd',
+          product_data: {
+            name: `Product ID ${item.pid}`,
+          },
+          unit_amount: Math.round(item.price * 100),
+        },
+        quantity: item.qty,
+      }));
+
+      const origin = returnUrl || req.headers.origin || `${req.protocol}://${req.get('host')}`;
+
+      const session = await stripe.checkout.sessions.create({
+        payment_method_types: ['card'],
+        line_items: lineItems,
+        mode: 'payment',
+        success_url: `${origin}/success.html`,
+        cancel_url: `${origin}/payment.html`,
+        metadata: {
+          order_id: orderId,
+          order_digest: orderDigest,
+          userid: userid
+        }
+      });
+
+      // Update session with Stripe session ID
+      db.run(
+        'UPDATE orders SET stripe_session_id = ? WHERE order_id = ?',
+        [session.id, orderId]
+      );
+
+      res.json({ 
+        url: session.url,
+        order_id: orderId,
+        order_digest: orderDigest
+      });
+    } catch (err) {
+      console.error('Checkout error:', err);
+      res.status(500).json({ error: err.message });
+    }
+  }
+);
+
+// Stripe webhook endpoint
+app.post('/webhook/stripe', async (req, res) => {
+  const event = req.body;
+
+  try {
+    switch (event.type) {
+      case 'payment_intent.succeeded':
+        const paymentIntent = event.data.object;
+        const sessionQuery = await new Promise((resolve, reject) => {
+          db.get(
+            'SELECT * FROM orders WHERE stripe_session_id = ?',
+            [paymentIntent.id],
+            (err, row) => {
+              if (err) reject(err);
+              else resolve(row);
+            }
+          );
+        });
+
+        if (sessionQuery) {
+          // Update order status
+          db.run(
+            'UPDATE orders SET order_status = ?, stripe_payment_intent_id = ?, completed_at = CURRENT_TIMESTAMP WHERE order_id = ?',
+            ['completed', paymentIntent.id, sessionQuery.order_id]
+          );
+          console.log('Order completed:', sessionQuery.order_id);
+        }
+        break;
+
+      case 'payment_intent.payment_failed':
+        const failedIntent = event.data.object;
+        const failedSession = await new Promise((resolve, reject) => {
+          db.get(
+            'SELECT * FROM orders WHERE stripe_session_id = ?',
+            [failedIntent.id],
+            (err, row) => {
+              if (err) reject(err);
+              else resolve(row);
+            }
+          );
+        });
+
+        if (failedSession) {
+          db.run(
+            'UPDATE orders SET order_status = ? WHERE order_id = ?',
+            ['failed', failedSession.order_id]
+          );
+          console.log('Order failed:', failedSession.order_id);
+        }
+        break;
+    }
+
+    res.json({ received: true });
+  } catch (err) {
+    console.error('Webhook error:', err);
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Get user order history (last 5 orders)
+app.get('/api/orders/history',
+  requireAuth,
+  (req, res) => {
+    const userid = req.user.userid;
+
+    db.all(
+      'SELECT * FROM orders WHERE userid = ? ORDER BY created_at DESC LIMIT 5',
+      [userid],
+      (err, orders) => {
+        if (err) {
+          return res.status(500).json({ error: 'Database error' });
+        }
+
+        // Fetch items for each order
+        const ordersWithItems = orders.map(order => {
+          return new Promise((resolve, reject) => {
+            db.all(
+              'SELECT oi.*, p.name FROM order_items oi LEFT JOIN products p ON oi.pid = p.pid WHERE oi.order_id = ?',
+              [order.order_id],
+              (err, items) => {
+                if (err) reject(err);
+                else resolve({ ...order, items });
+              }
+            );
+          });
+        });
+
+        Promise.all(ordersWithItems).then(results => {
+          res.json(results);
+        }).catch(err => {
+          console.error('Error fetching order items:', err);
+          res.status(500).json({ error: 'Database error' });
+        });
+      }
+    );
+  }
+);
+
+// Get all orders for admin
+app.get('/api/orders/all',
+  requireAdmin,
+  (req, res) => {
+    db.all(
+      'SELECT o.*, u.email FROM orders o LEFT JOIN users u ON o.userid = u.userid ORDER BY o.created_at DESC',
+      (err, orders) => {
+        if (err) {
+          return res.status(500).json({ error: 'Database error' });
+        }
+
+        // Fetch items for each order
+        const ordersWithItems = orders.map(order => {
+          return new Promise((resolve, reject) => {
+            db.all(
+              'SELECT oi.*, p.name FROM order_items oi LEFT JOIN products p ON oi.pid = p.pid WHERE oi.order_id = ?',
+              [order.order_id],
+              (err, items) => {
+                if (err) reject(err);
+                else resolve({ ...order, items });
+              }
+            );
+          });
+        });
+
+        Promise.all(ordersWithItems).then(results => {
+          res.json(results);
+        }).catch(err => {
+          console.error('Error fetching order items:', err);
+          res.status(500).json({ error: 'Database error' });
+        });
+      }
+    );
+  }
+);
+
+// Legacy Stripe checkout session endpoint (keeping for compatibility)
+app.post('/create-checkout-session', (req, res) => {
+  const { items, returnUrl } = req.body;
+
+  if (!items || items.length === 0) {
+    return res.status(400).json({ error: 'No items in cart' });
+  }
+
+  const lineItems = items.map(item => ({
+    price_data: {
+      currency: 'usd',
+      product_data: {
+        name: item.name,
+      },
+      unit_amount: Math.round(item.price * 100),
+    },
+    quantity: item.qty,
+  }));
+
+  const origin = returnUrl || req.headers.origin || `${req.protocol}://${req.get('host')}`;
+  console.log('Stripe redirect origin:', origin);
+
+  stripe.checkout.sessions.create({
+    payment_method_types: ['card'],
+    line_items: lineItems,
+    mode: 'payment',
+    success_url: `${origin}/success.html`,
+    cancel_url: `${origin}/payment.html`,
+  }).then(session => {
+    res.json({ url: session.url });
+  }).catch(err => {
+    console.error('Stripe error:', err);
+    res.status(500).json({ error: err.message });
+  });
+});
 
 // ==================== ERROR HANDLER ====================
 app.use((err, req, res, next) => {

@@ -510,3 +510,85 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 });
+
+// Load and display all orders
+async function loadOrders() {
+  try {
+    const response = await fetch('/api/orders/all');
+    if (!response.ok) {
+      showMessage('orders-message', 'Error loading orders', 'error');
+      return;
+    }
+
+    const orders = await response.json();
+    const container = document.getElementById('orders-container');
+
+    if (orders.length === 0) {
+      container.innerHTML = '<p>No orders found.</p>';
+      return;
+    }
+
+    let html = `
+      <table style="width: 100%; border-collapse: collapse; margin-top: 20px;">
+        <thead>
+          <tr style="background: #f5f5f5; border-bottom: 2px solid #ddd;">
+            <th style="padding: 10px; text-align: left;">Order ID</th>
+            <th style="padding: 10px; text-align: left;">User Email</th>
+            <th style="padding: 10px; text-align: left;">Items</th>
+            <th style="padding: 10px; text-align: left;">Total</th>
+            <th style="padding: 10px; text-align: left;">Status</th>
+            <th style="padding: 10px; text-align: left;">Date</th>
+          </tr>
+        </thead>
+        <tbody>
+    `;
+
+    orders.forEach(order => {
+      const orderDate = new Date(order.created_at).toLocaleDateString();
+      const statusColor = order.order_status === 'completed' ? '#28a745' : 
+                         order.order_status === 'pending' ? '#ffc107' : '#dc3545';
+      
+      let itemsText = '';
+      if (order.items && order.items.length > 0) {
+        itemsText = order.items.map(item => `${item.name} x${item.quantity}`).join(', ');
+      }
+
+      html += `
+        <tr style="border-bottom: 1px solid #ddd;">
+          <td style="padding: 10px;">#${order.order_id}</td>
+          <td style="padding: 10px;">${order.email || 'N/A'}</td>
+          <td style="padding: 10px; font-size: 12px;">${itemsText}</td>
+          <td style="padding: 10px;">$${order.total_price.toFixed(2)}</td>
+          <td style="padding: 10px;">
+            <span style="padding: 4px 8px; border-radius: 4px; background: ${statusColor}; color: white; font-weight: bold;">
+              ${order.order_status.toUpperCase()}
+            </span>
+          </td>
+          <td style="padding: 10px;">${orderDate}</td>
+        </tr>
+      `;
+    });
+
+    html += `
+        </tbody>
+      </table>
+    `;
+
+    container.innerHTML = html;
+  } catch (err) {
+    showMessage('orders-message', 'Error loading orders: ' + err.message, 'error');
+    console.error('Error:', err);
+  }
+}
+
+// Load orders when tab is shown
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const tabName = btn.dataset.tab;
+      if (tabName === 'orders') {
+        loadOrders();
+      }
+    });
+  });
+});
