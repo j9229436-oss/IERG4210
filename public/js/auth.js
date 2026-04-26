@@ -17,6 +17,10 @@ const authModule = (() => {
         const userNameDisplay = document.createElement('span');
         userNameDisplay.className = 'user-name';
         userNameDisplay.textContent = `Welcome, ${user.email.split('@')[0]}`;
+      
+        const ordersLink = document.createElement('a');
+        ordersLink.href = 'orders.html';
+        ordersLink.textContent = 'My Orders';
 
         const changePasswordLink = document.createElement('a');
         changePasswordLink.href = '#';
@@ -40,6 +44,7 @@ const authModule = (() => {
         }
 
         userInfoElement.appendChild(userNameDisplay);
+        userInfoElement.appendChild(ordersLink);
         userInfoElement.appendChild(changePasswordLink);
         userInfoElement.appendChild(logoutBtn);
       } else {

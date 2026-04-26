@@ -67,6 +67,17 @@
     }
   </style>
 </head>
+<style>
+  /* Hide the My Orders link on this page */
+  #userInfo a[href="orders.html"] {
+    display: none !important;
+  }
+
+  /* Hide the Change Password link on this page */
+  #userInfo a[href="#"] {
+    display: none !important;
+  }
+</style>
 <body>
   <header class="top-bar">
     <h1>My Shopping Site</h1>
@@ -113,45 +124,48 @@
         }
 
         ordersList.innerHTML = '';
-        orders.forEach(order => {
-          const statusClass = order.order_status === 'completed' 
-            ? 'status-completed' 
-            : order.order_status === 'pending' 
-            ? 'status-pending' 
-            : 'status-failed';
+        orders.forEach((order, index) => {
+  const statusClass = order.order_status === 'completed' 
+    ? 'status-completed' 
+    : order.order_status === 'pending' 
+    ? 'status-pending' 
+    : 'status-failed';
 
-          const card = document.createElement('div');
-          card.className = 'order-card';
+  const card = document.createElement('div');
+  card.className = 'order-card';
 
-          const orderDate = new Date(order.created_at).toLocaleString();
-          let itemsHtml = '<div class="order-items">';
-          
-          if (order.items && order.items.length > 0) {
-            order.items.forEach(item => {
-              itemsHtml += `
-                <div class="order-item">
-                  <span>${item.name} x ${item.quantity}</span>
-                  <span>$${(item.price_at_purchase * item.quantity).toFixed(2)}</span>
-                </div>
-              `;
-            });
-          }
-          itemsHtml += '</div>';
+  const orderDate = new Date(order.created_at).toLocaleString();
+  let itemsHtml = '<div class="order-items">';
 
-          card.innerHTML = `
-            <div class="order-header">
-              <div>
-                <strong>Order #${order.order_id}</strong>
-                <span class="order-date">${orderDate}</span>
-              </div>
-              <span class="order-status ${statusClass}">${order.order_status.toUpperCase()}</span>
-            </div>
-            ${itemsHtml}
-            <div class="order-total">Total: $${order.total_price.toFixed(2)}</div>
-          `;
+  if (order.items && order.items.length > 0) {
+    order.items.forEach(item => {
+      itemsHtml += `
+        <div class="order-item">
+          <span>${item.name} x ${item.quantity}</span>
+          <span>$${(item.price_at_purchase * item.quantity).toFixed(2)}</span>
+        </div>
+      `;
+    });
+  }
+  itemsHtml += '</div>';
 
-          ordersList.appendChild(card);
-        });
+  const displayNumber = index + 1; // 1 to 5
+
+  card.innerHTML = `
+    <div class="order-header">
+      <div>
+        <strong>Order ${displayNumber}</strong>
+        <span class="order-date">${orderDate}</span>
+      </div>
+      <span class="order-status ${statusClass}">${order.order_status.toUpperCase()}</span>
+    </div>
+    ${itemsHtml}
+    <div class="order-total">Total: $${order.total_price.toFixed(2)}</div>
+  `;
+
+  ordersList.appendChild(card);
+});
+
       } catch (err) {
         console.error('Error loading orders:', err);
         document.getElementById('orders-list').innerHTML = '<p style="color: red;">Error loading orders: ' + err.message + '</p>';

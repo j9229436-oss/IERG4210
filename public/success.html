@@ -20,17 +20,22 @@
     <section>
       <h2>Payment Successful!</h2>
       <p>Thank you for your purchase. Your order has been processed.</p>
-      <a href="index.html">Return to Home</a>
     </section>
   </main>
 
   <script src="js/cart.js"></script>
   <script>
-    document.addEventListener('DOMContentLoaded', () => {
-      if (shoppingCart) {
-        shoppingCart.clear();
-      }
-    });
-  </script>
+  document.addEventListener('DOMContentLoaded', () => {
+    if (shoppingCart) {
+      shoppingCart.clear();
+    }
+
+    // Auto redirect after 3 seconds
+    setTimeout(() => {
+      window.location.href = "index.html";
+    }, 3000);
+  });
+</script>
+
 </body>
 </html>
