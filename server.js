@@ -21,19 +21,24 @@ const PORT = 4000;
 app.use(helmet());
 
 // Set Content Security Policy header
-app.use(helmet.contentSecurityPolicy({
-  directives: {
-    defaultSrc: ["'self'"],
-    scriptSrc: ["'self'", "'unsafe-inline'", 'https://js.stripe.com'],
-    styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
-    imgSrc: ["'self'", 'data:', 'https:'],
-    connectSrc: ["'self'", 'https://api.stripe.com'],
-    fontSrc: ["'self'", 'https://fonts.gstatic.com'],
-    objectSrc: ["'none'"],
-    mediaSrc: ["'self'"],
-    frameSrc: ["'none'"],
-  }
-}));
+const codespacesOrigin = `https://${process.env.CODESPACE_NAME}-${PORT}.app.github.dev`;
+
+app.use(
+  helmet.contentSecurityPolicy({
+    useDefaults: false,
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", "'unsafe-inline'", "https://js.stripe.com", "https://cdn.jsdelivr.net"],
+      styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://cdn.jsdelivr.net"],
+      imgSrc: ["'self'", "data:", "https:"],
+      connectSrc: ["'self'", codespacesOrigin, "https://api.stripe.com", "https://cdn.jsdelivr.net"],
+      fontSrc: ["'self'", "https://fonts.gstatic.com"],
+      objectSrc: ["'none'"],
+      mediaSrc: ["'self'"],
+      frameSrc: ["'self'", "https://js.stripe.com"],
+    },
+  })
+);
 
 // Set additional security headers
 app.use((req, res, next) => {
@@ -418,9 +423,29 @@ app.get('/api/auth/me', requireAuth, (req, res) => {
 
 // Get CSRF token for frontend
 app.get('/api/auth/csrf-token', (req, res) => {
-  const csrfToken = req.cookies.csrfToken;
-  res.json({ csrfToken });
+  let csrfToken = req.cookies.csrfToken;
+
+  if (!csrfToken) {
+    csrfToken = uuidv4();
+    csrfTokens.set(csrfToken, Date.now());
+
+    res.cookie('csrfToken', csrfToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'strict',
+      maxAge: 1000 * 60 * 60
+    });
+  }
+
+  // FIX: pad the JSON so Codespaces proxy does not truncate it
+  res.json({
+    csrfToken,
+    _pad: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  });
 });
+
+
+
 
 // ==================== CATEGORIES API ====================
 

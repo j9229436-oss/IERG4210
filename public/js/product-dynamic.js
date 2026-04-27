@@ -15,20 +15,24 @@ function loadProductDetails(productId) {
   const numericId = parseInt(productId);
   
   fetch(`/api/products/${numericId}`)
-    .then(response => {
-      if (!response.ok) {
-        throw new Error('Product not found');
-      }
-      return response.json();
-    })
-    .then(product => {
-      displayProduct(product);
-    })
-    .catch(err => {
-      console.error('Error loading product:', err);
-      document.querySelector('.product-info h2').textContent = 'Product not found';
-      document.querySelector('.product-info p').textContent = 'The requested product could not be found.';
-    });
+  .then(async response => {
+    const text = await response.text();
+
+    try {
+      return JSON.parse(text);
+    } catch (err) {
+      console.error("Server did not return JSON:", text);
+      throw new Error("Invalid JSON response");
+    }
+  })
+  .then(product => {
+    displayProduct(product);
+  })
+  .catch(err => {
+    console.error('Error loading product:', err);
+    document.querySelector('.product-info h2').textContent = 'Product not found';
+    document.querySelector('.product-info p').textContent = 'The requested product could not be found.';
+  });
 }
 
 function displayProduct(product) {

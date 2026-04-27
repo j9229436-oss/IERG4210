@@ -46,13 +46,15 @@
   </main>
 
   <script src="js/cart.js"></script>
-  <script src="js/script.js"></script>
   <script src="js/auth.js"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
-      if (shoppingCart) {
-        displayCheckoutItems();
-      }
+      // Wait for shoppingCart to be initialized (async from cart.js)
+      setTimeout(() => {
+        if (typeof shoppingCart !== 'undefined' && shoppingCart) {
+          displayCheckoutItems();
+        }
+      }, 100);
 
       const checkoutForm = document.getElementById('checkout-form');
       const checkoutButton = document.getElementById('checkout-button');

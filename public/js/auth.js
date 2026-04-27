@@ -5,6 +5,9 @@ const authModule = (() => {
   // Function to display user information
   async function displayUserInfo() {
     try {
+      // Skip if userInfo element doesn't exist
+      if (!userInfoElement) return;
+
       const response = await fetch('/api/auth/me', {
         method: 'GET'
       });
@@ -59,6 +62,9 @@ const authModule = (() => {
 
   // Function to display login prompt for unauthenticated users
   function displayLoginPrompt() {
+    // Skip if userInfo element doesn't exist
+    if (!userInfoElement) return;
+
     const guestSpan = document.createElement('span');
     guestSpan.className = 'user-name';
     guestSpan.textContent = 'Guest';
