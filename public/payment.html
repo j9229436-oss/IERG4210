@@ -16,6 +16,60 @@
     .form-group {
       margin-bottom: 15px;
     }
+    .voucher-section {
+      background: #f0f7ff;
+      padding: 15px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+      border: 1px solid #b3d9ff;
+    }
+    .voucher-input-group {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .voucher-input-group input {
+      flex: 1;
+      padding: 10px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      font-size: 14px;
+    }
+    .voucher-input-group button {
+      padding: 10px 15px;
+      background: #0077cc;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: bold;
+    }
+    .voucher-input-group button:hover {
+      background: #005fa3;
+    }
+    .voucher-message {
+      padding: 10px;
+      border-radius: 4px;
+      display: none;
+      margin-bottom: 10px;
+    }
+    .voucher-message.success {
+      background: #d4edda;
+      color: #155724;
+      border: 1px solid #c3e6cb;
+    }
+    .voucher-message.error {
+      background: #f8d7da;
+      color: #721c24;
+      border: 1px solid #f5c6cb;
+    }
+    .discount-info {
+      text-align: right;
+      font-weight: bold;
+      color: #28a745;
+      margin-bottom: 10px;
+      display: none;
+    }
   </style>
 </head>
 <body>
@@ -38,6 +92,17 @@
       <div class="total" style="margin-top: 20px;">Total: $0.00</div>
       
       <form id="checkout-form" class="checkout-form">
+        <!-- Voucher Section -->
+        <div class="voucher-section">
+          <h3 style="margin-top: 0;">Apply Voucher Code</h3>
+          <div class="voucher-input-group">
+            <input type="text" id="voucher-code" placeholder="Enter voucher code (e.g., EASTER12)" maxlength="50" />
+            <button type="button" id="validate-voucher">Check Code</button>
+          </div>
+          <div class="voucher-message" id="voucher-message"></div>
+          <div class="discount-info" id="discount-info"></div>
+        </div>
+
         <div class="form-group">
           <button type="submit" id="checkout-button" style="width: 100%; padding: 12px; background: #0077cc; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold;">Pay</button>
         </div>
@@ -48,8 +113,20 @@
   <script src="js/cart.js"></script>
   <script src="js/auth.js"></script>
   <script>
+    let appliedVoucher = null;
+    let discountAmount = 0;
+
     document.addEventListener('DOMContentLoaded', () => {
-      // Wait for shoppingCart to be initialized (async from cart.js)
+      // Auto-fill voucher code from URL parameter
+      const params = new URLSearchParams(window.location.search);
+      const vcode = params.get('vcode');
+      if (vcode) {
+        document.getElementById('voucher-code').value = vcode.toUpperCase();
+        // Auto-validate
+        setTimeout(() => validateVoucher(), 500);
+      }
+
+      // Wait for shoppingCart to be initialized
       setTimeout(() => {
         if (typeof shoppingCart !== 'undefined' && shoppingCart) {
           displayCheckoutItems();
@@ -58,6 +135,21 @@
 
       const checkoutForm = document.getElementById('checkout-form');
       const checkoutButton = document.getElementById('checkout-button');
+      const voucherCodeInput = document.getElementById('voucher-code');
+      const validateBtn = document.getElementById('validate-voucher');
+
+      // Validate voucher on button click or Enter key
+      validateBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        validateVoucher();
+      });
+
+      voucherCodeInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          validateVoucher();
+        }
+      });
 
       checkoutForm.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -80,6 +172,7 @@
             body: JSON.stringify({
               items: cartItems,
               returnUrl: window.location.origin,
+              voucherCode: appliedVoucher
             }),
           });
 
@@ -108,17 +201,87 @@
       });
     });
 
+    async function validateVoucher() {
+      const voucherCode = document.getElementById('voucher-code').value.trim().toUpperCase();
+      const messageDiv = document.getElementById('voucher-message');
+      const discountInfo = document.getElementById('discount-info');
+
+      if (!voucherCode) {
+        messageDiv.style.display = 'none';
+        discountInfo.style.display = 'none';
+        appliedVoucher = null;
+        discountAmount = 0;
+        updateCheckoutTotal();
+        return;
+      }
+
+      try {
+        const response = await fetch('/api/vouchers/validate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: voucherCode })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          messageDiv.className = 'voucher-message error';
+          messageDiv.textContent = data.error || 'Invalid voucher code';
+          messageDiv.style.display = 'block';
+          discountInfo.style.display = 'none';
+          appliedVoucher = null;
+          discountAmount = 0;
+          updateCheckoutTotal();
+        } else {
+          messageDiv.className = 'voucher-message success';
+          messageDiv.textContent = `✓ Voucher applied! Discount: $${data.discount_amount.toFixed(2)}`;
+          messageDiv.style.display = 'block';
+          appliedVoucher = voucherCode;
+          discountAmount = data.discount_amount;
+          updateCheckoutTotal();
+        }
+      } catch (err) {
+        console.error('Error validating voucher:', err);
+        messageDiv.className = 'voucher-message error';
+        messageDiv.textContent = 'Error validating voucher';
+        messageDiv.style.display = 'block';
+        appliedVoucher = null;
+        discountAmount = 0;
+        updateCheckoutTotal();
+      }
+    }
+
+    function updateCheckoutTotal() {
+      const items = shoppingCart ? shoppingCart.getItems() : [];
+      let subtotal = 0;
+      items.forEach(item => {
+        subtotal += item.price * item.qty;
+      });
+
+      const finalTotal = Math.max(0, subtotal - discountAmount);
+      const totalDiv = document.querySelector('.total');
+      
+      if (discountAmount > 0) {
+        const discountInfo = document.getElementById('discount-info');
+        discountInfo.textContent = `Discount: -$${discountAmount.toFixed(2)}`;
+        discountInfo.style.display = 'block';
+        totalDiv.textContent = `Subtotal: $${subtotal.toFixed(2)} → Total: $${finalTotal.toFixed(2)}`;
+      } else {
+        document.getElementById('discount-info').style.display = 'none';
+        totalDiv.textContent = `Total: $${finalTotal.toFixed(2)}`;
+      }
+    }
+
     function displayCheckoutItems() {
       const items = shoppingCart.getItems();
       const container = document.getElementById('checkout-items');
-      const totalDiv = document.querySelector('.total');
 
       container.innerHTML = '';
       let total = 0;
 
       if (items.length === 0) {
         container.innerHTML = '<p>Your cart is empty.</p>';
-        totalDiv.textContent = 'Total: $0.00';
+        document.querySelector('.total').textContent = 'Total: $0.00';
         return;
       }
 
@@ -134,7 +297,7 @@
         total += item.price * item.qty;
       });
 
-      totalDiv.textContent = `Total: $${total.toFixed(2)}`;
+      updateCheckoutTotal();
     }
   </script>
 </body>

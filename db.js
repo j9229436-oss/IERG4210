@@ -97,6 +97,7 @@ db.serialize(() => {
     order_status TEXT DEFAULT 'pending',
     currency TEXT DEFAULT 'usd',
     total_price REAL NOT NULL,
+    voucher_code TEXT,
     stripe_session_id TEXT,
     stripe_payment_intent_id TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -105,6 +106,16 @@ db.serialize(() => {
   )`, (err) => {
     if (err) console.error('Error creating orders table:', err);
     else console.log('Orders table ready');
+  });
+
+  // Ensure voucher_code column exists for orders table when upgrading schema
+  db.all("PRAGMA table_info(orders)", (err, columns) => {
+    if (!err && columns && !columns.some(col => col.name === 'voucher_code')) {
+      db.run('ALTER TABLE orders ADD COLUMN voucher_code TEXT', (alterErr) => {
+        if (alterErr) console.error('Error adding voucher_code column to orders:', alterErr);
+        else console.log('Added voucher_code column to orders table');
+      });
+    }
   });
 
   // Create order_items table
@@ -119,6 +130,18 @@ db.serialize(() => {
   )`, (err) => {
     if (err) console.error('Error creating order_items table:', err);
     else console.log('Order_items table ready');
+  });
+
+  // Create vouchers table
+  db.run(`CREATE TABLE IF NOT EXISTS vouchers (
+    code TEXT PRIMARY KEY,
+    discount_amount REAL NOT NULL,
+    quota INTEGER NOT NULL DEFAULT 0,
+    used_count INTEGER NOT NULL DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`, (err) => {
+    if (err) console.error('Error creating vouchers table:', err);
+    else console.log('Vouchers table ready');
   });
 
   // Insert sample data
@@ -170,6 +193,17 @@ db.serialize(() => {
               VALUES (2, 'Fresh Beef', 10.00, 'Expensive beef, buy or it is your loss!', '/images/Beef.jpg.webp', '/images/Beef.jpg.webp')`, (err) => {
         if (err) console.error('Error inserting beef:', err);
         else console.log('Fresh Beef inserted');
+      });
+
+      // Insert sample vouchers
+      db.run(`INSERT OR IGNORE INTO vouchers (code, discount_amount, quota) VALUES ('EASTER12', 5.00, 20)`, (err) => {
+        if (err) console.error('Error inserting EASTER12 voucher:', err);
+        else console.log('EASTER12 voucher inserted');
+      });
+
+      db.run(`INSERT OR IGNORE INTO vouchers (code, discount_amount, quota) VALUES ('WELCOME5', 5.00, 50)`, (err) => {
+        if (err) console.error('Error inserting WELCOME5 voucher:', err);
+        else console.log('WELCOME5 voucher inserted');
       });
     }
   });

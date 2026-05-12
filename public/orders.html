@@ -65,6 +65,36 @@
       color: #666;
       font-size: 12px;
     }
+    .order-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 15px;
+      padding-top: 10px;
+      border-top: 1px solid #ddd;
+    }
+    .order-actions button {
+      padding: 8px 12px;
+      font-size: 14px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: bold;
+      transition: background 0.3s;
+    }
+    .action-repay {
+      background: #0077cc;
+      color: white;
+    }
+    .action-repay:hover {
+      background: #005fa3;
+    }
+    .action-cancel {
+      background: #dc3545;
+      color: white;
+    }
+    .action-cancel:hover {
+      background: #c82333;
+    }
   </style>
 </head>
 <style>
@@ -149,6 +179,17 @@
   }
   itemsHtml += '</div>';
 
+  // Build action buttons for pending/failed orders
+  let actionsHtml = '';
+  if (order.order_status === 'pending' || order.order_status === 'failed') {
+    actionsHtml = `
+      <div class="order-actions">
+        <button class="action-repay" onclick="repayOrder(${order.order_id})">Pay Now</button>
+        <button class="action-cancel" onclick="cancelOrder(${order.order_id})">Cancel Order</button>
+      </div>
+    `;
+  }
+
   const displayNumber = index + 1; // 1 to 5
 
   card.innerHTML = `
@@ -161,16 +202,71 @@
     </div>
     ${itemsHtml}
     <div class="order-total">Total: $${order.total_price.toFixed(2)}</div>
+    ${actionsHtml}
   `;
 
   ordersList.appendChild(card);
 });
+
 
       } catch (err) {
         console.error('Error loading orders:', err);
         document.getElementById('orders-list').innerHTML = '<p style="color: red;">Error loading orders: ' + err.message + '</p>';
       }
     });
+
+    // Repay order function
+    async function repayOrder(orderId) {
+      if (!confirm('Proceed to payment for this order?')) return;
+
+      try {
+        const response = await fetch(`/api/orders/${orderId}/repay`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ returnUrl: window.location.origin })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          alert('Error: ' + (data.error || 'Failed to create payment session'));
+          return;
+        }
+
+        if (data.url) {
+          window.location.href = data.url;
+        }
+      } catch (err) {
+        console.error('Error repaying order:', err);
+        alert('Error processing payment: ' + err.message);
+      }
+    }
+
+    // Cancel order function
+    async function cancelOrder(orderId) {
+      if (!confirm('Are you sure you want to cancel this order?')) return;
+
+      try {
+        const response = await fetch(`/api/orders/${orderId}/cancel`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' }
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          alert('Error: ' + (data.error || 'Failed to cancel order'));
+          return;
+        }
+
+        alert('Order cancelled successfully');
+        // Reload orders
+        window.location.reload();
+      } catch (err) {
+        console.error('Error cancelling order:', err);
+        alert('Error cancelling order: ' + err.message);
+      }
+    }
   </script>
 </body>
 </html>
